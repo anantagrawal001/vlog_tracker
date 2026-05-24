@@ -1,0 +1,1528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>🇮🇳 India Vlog Tracker</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,900;1,400&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ═══════════════════════════════════════════════
+   ROOT VARIABLES & RESET
+═══════════════════════════════════════════════ */
+:root {
+  --gold: #C9A84C; --gold2: #F4D03F; --gold3: #8B6914;
+  --bg: #070707; --bg2: #0f0f0f; --bg3: #161616; --bg4: #1e1e1e;
+  --border: #222; --border2: #2a2a2a;
+  --text: #E8DCC8; --dim: #666; --dim2: #444;
+  --green: #10B981; --green2: #047857; --greenBg: #001a0a;
+  --amber: #F59E0B; --amberBg: #140800;
+  --red: #EF4444; --redBg: #1a0000;
+  --blue: #6366F1; --blueBg: #05051a;
+  --visited-color: #10B981;
+  --partial-color: #F59E0B;
+  --none-color: #252525;
+  --radius: 14px; --radius-sm: 8px;
+  --font: 'DM Sans', sans-serif;
+  --serif: 'Playfair Display', serif;
+  --shadow: 0 4px 24px rgba(0,0,0,.6);
+  --glow: 0 0 40px rgba(201,168,76,.08);
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { height: 100%; }
+body {
+  height: 100%; background: var(--bg); color: var(--text);
+  font-family: var(--font); font-size: 14px; overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+button { cursor: pointer; border: none; font-family: var(--font); }
+input, select, textarea { font-family: var(--font); }
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--gold3); }
+
+/* ═══════════════════════════════════════════════
+   AUTH OVERLAY
+═══════════════════════════════════════════════ */
+#auth-overlay {
+  position: fixed; inset: 0; z-index: 9999;
+  background: radial-gradient(ellipse at 50% 30%, #120d00 0%, var(--bg) 70%);
+  display: flex; align-items: center; justify-content: center;
+  flex-direction: column; padding: 24px;
+  transition: opacity .4s ease;
+}
+#auth-overlay.fade-out { opacity: 0; pointer-events: none; }
+.auth-logo { font-size: 64px; margin-bottom: 12px; animation: float 3s ease-in-out infinite; }
+@keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+.auth-title { font-family: var(--serif); font-size: 30px; color: var(--gold2); letter-spacing: 3px; margin-bottom: 4px; text-align: center; }
+.auth-sub { color: var(--dim); font-size: 11px; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 36px; }
+.auth-card {
+  background: var(--bg2); border: 1px solid #C9A84C33;
+  border-radius: 20px; padding: 32px 28px; width: 100%; max-width: 340px;
+  box-shadow: 0 0 60px #C9A84C11;
+}
+.auth-label { font-size: 11px; color: var(--dim); letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 8px; }
+.auth-input {
+  width: 100%; background: var(--bg3); border: 1px solid var(--border2);
+  border-radius: 12px; padding: 16px; font-size: 28px; color: var(--text);
+  text-align: center; letter-spacing: 12px; outline: none;
+  transition: border-color .2s, box-shadow .2s;
+}
+.auth-input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px #C9A84C15; }
+.auth-btn {
+  width: 100%; margin-top: 16px; padding: 16px;
+  background: linear-gradient(135deg, var(--gold3), var(--gold), var(--gold2));
+  color: #000; font-weight: 700; font-size: 15px; border-radius: 12px;
+  letter-spacing: 1px; transition: all .2s;
+}
+.auth-btn:hover { transform: translateY(-1px); box-shadow: 0 4px 20px #C9A84C44; }
+.auth-btn:active { transform: scale(.98); }
+.auth-err { color: var(--red); font-size: 12px; margin-top: 10px; text-align: center; min-height: 18px; }
+.auth-url { margin-top: 20px; text-align: center; }
+.auth-url small { color: #2a2a2a; font-size: 11px; display: block; margin-bottom: 6px; }
+.auth-url code { color: var(--gold); background: var(--bg3); padding: 5px 12px; border-radius: 6px; font-size: 12px; }
+
+/* ═══════════════════════════════════════════════
+   MAIN APP LAYOUT
+═══════════════════════════════════════════════ */
+#app { height: 100%; display: flex; flex-direction: column; }
+
+/* ── HEADER ── */
+#header {
+  flex-shrink: 0; height: 60px;
+  background: linear-gradient(180deg, #0d0900 0%, #0a0a0a 100%);
+  border-bottom: 1px solid #C9A84C22;
+  display: flex; align-items: center; gap: 16px; padding: 0 20px;
+  z-index: 200;
+}
+.h-brand { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.h-flag { font-size: 24px; }
+.h-title { font-family: var(--serif); font-size: 18px; color: var(--gold2); letter-spacing: 1px; white-space: nowrap; }
+.h-stats { display: flex; gap: 8px; flex: 1; justify-content: center; overflow: hidden; }
+.h-stat {
+  display: flex; flex-direction: column; align-items: center;
+  background: var(--bg3); border: 1px solid var(--border); border-radius: 10px;
+  padding: 4px 12px; min-width: 60px;
+}
+.h-stat-val { font-family: var(--serif); font-size: 17px; color: var(--gold); font-weight: 700; line-height: 1.1; }
+.h-stat-lbl { font-size: 9px; color: var(--dim); letter-spacing: 1px; text-transform: uppercase; }
+.h-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.h-btn {
+  background: var(--bg3); border: 1px solid var(--border2); border-radius: 10px;
+  height: 36px; padding: 0 14px; color: var(--dim); font-size: 13px;
+  font-weight: 500; display: flex; align-items: center; gap: 6px;
+  transition: all .2s; white-space: nowrap;
+}
+.h-btn:hover { border-color: var(--gold); color: var(--gold); }
+.h-btn.gold { background: linear-gradient(135deg,#2a1800,#1a1000); border-color: var(--gold)66; color: var(--gold); }
+.h-btn.gold:hover { background: var(--gold); color: #000; }
+
+/* ── BODY ── */
+#body { flex: 1; display: flex; min-height: 0; }
+
+/* ── LEFT: MAP PANEL ── */
+#map-panel { flex: 0 0 58%; display: flex; flex-direction: column; min-width: 0; position: relative; }
+#map-container { flex: 1; position: relative; }
+#map { width: 100%; height: 100%; }
+
+/* Map legend */
+#map-legend {
+  position: absolute; bottom: 16px; left: 16px; z-index: 500;
+  background: rgba(10,10,10,.92); border: 1px solid var(--border2);
+  border-radius: 10px; padding: 10px 14px; backdrop-filter: blur(8px);
+}
+.legend-title { font-size: 10px; color: var(--dim); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 8px; }
+.legend-item { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; font-size: 11px; color: var(--dim); }
+.legend-dot { width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; }
+
+/* Map tooltip */
+.map-tooltip {
+  background: rgba(10,10,10,.95) !important; border: 1px solid var(--gold)55 !important;
+  border-radius: 8px !important; color: var(--gold2) !important;
+  font-family: var(--serif) !important; font-size: 13px !important;
+  padding: 6px 12px !important; box-shadow: 0 4px 20px rgba(0,0,0,.8) !important;
+}
+.leaflet-tooltip-top:before { border-top-color: var(--gold)55 !important; }
+.leaflet-container { background: #0a0a12 !important; }
+.leaflet-control-attribution { display: none !important; }
+.leaflet-control-zoom a {
+  background: var(--bg2) !important; color: var(--gold) !important;
+  border: 1px solid var(--border) !important;
+}
+.leaflet-control-zoom a:hover { background: var(--bg4) !important; }
+
+/* ── RIGHT: EXPLORER PANEL ── */
+#explorer-panel {
+  flex: 1; display: flex; flex-direction: column;
+  border-left: 1px solid var(--border); min-width: 0; background: var(--bg2);
+}
+
+/* Explorer header */
+#exp-header {
+  flex-shrink: 0; padding: 14px 18px 0;
+  border-bottom: 1px solid var(--border);
+}
+.exp-state-name {
+  font-family: var(--serif); font-size: 22px; color: var(--gold2);
+  margin-bottom: 2px; display: flex; align-items: center; gap: 8px;
+}
+.exp-state-sub { color: var(--dim); font-size: 11px; margin-bottom: 10px; }
+.exp-progress-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.exp-progress-bar-bg { flex: 1; background: var(--bg4); border-radius: 20px; height: 4px; overflow: hidden; }
+.exp-progress-bar { background: linear-gradient(90deg,var(--green2),var(--green)); height: 100%; border-radius: 20px; transition: width .5s ease; }
+.exp-progress-pct { font-size: 12px; color: var(--gold); font-weight: 600; flex-shrink: 0; min-width: 32px; text-align: right; }
+
+/* Explorer tabs */
+.exp-tabs { display: flex; gap: 0; }
+.exp-tab {
+  flex: 1; padding: 9px 6px; text-align: center;
+  font-size: 11px; font-weight: 600; color: var(--dim);
+  letter-spacing: .8px; text-transform: uppercase;
+  border-bottom: 2px solid transparent; cursor: pointer; transition: all .2s;
+}
+.exp-tab.active { color: var(--gold); border-color: var(--gold); }
+
+/* Explorer content */
+#exp-content { flex: 1; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+
+/* ── PLACES TAB ── */
+#tab-places { flex: 1; overflow-y: auto; padding: 12px; display: none; }
+#tab-places.active { display: block; }
+
+/* City accordion */
+.city-group { margin-bottom: 8px; border-radius: var(--radius-sm); overflow: hidden; border: 1px solid var(--border); }
+.city-header {
+  display: flex; align-items: center; gap: 10px; padding: 11px 14px;
+  cursor: pointer; background: var(--bg3); transition: background .2s; user-select: none;
+}
+.city-header:hover { background: var(--bg4); }
+.city-chevron { font-size: 10px; color: var(--dim); transition: transform .2s; flex-shrink: 0; }
+.city-header.open .city-chevron { transform: rotate(90deg); }
+.city-name { font-size: 15px; color: var(--text); font-weight: 500; flex: 1; }
+.city-pill {
+  font-size: 10px; padding: 2px 8px; border-radius: 20px; font-weight: 600;
+  flex-shrink: 0;
+}
+.city-pill.none   { background: #111; color: #444; border: 1px solid var(--border); }
+.city-pill.partial { background: var(--amberBg); color: var(--amber); border: 1px solid var(--amber)44; }
+.city-pill.full   { background: var(--greenBg); color: var(--green); border: 1px solid var(--green)44; }
+
+.city-places { display: none; }
+.city-places.open { display: block; }
+.place-row {
+  display: flex; align-items: center; gap: 10px; padding: 9px 14px 9px 28px;
+  border-top: 1px solid var(--border); background: var(--bg2); cursor: pointer;
+  transition: background .15s;
+}
+.place-row:hover { background: var(--bg3); }
+.place-check {
+  width: 20px; height: 20px; border-radius: 6px; border: 2px solid var(--border2);
+  flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 11px; transition: all .2s; cursor: pointer;
+}
+.place-check.visited { background: var(--green); border-color: var(--green); }
+.place-check.partial { background: var(--amber); border-color: var(--amber); }
+.place-name { flex: 1; font-size: 13px; color: #c8b898; }
+.place-name.visited-text { color: var(--green); text-decoration: line-through; text-decoration-color: var(--green)66; }
+.place-icons { display: flex; gap: 4px; flex-shrink: 0; }
+.place-icon { font-size: 11px; opacity: 0; transition: opacity .2s; }
+.place-icon.active { opacity: 1; }
+.place-video-count {
+  font-size: 10px; background: var(--blueBg); color: var(--blue);
+  border: 1px solid var(--blue)33; border-radius: 20px; padding: 1px 7px;
+  flex-shrink: 0;
+}
+
+/* ── VIDEOS TAB ── */
+#tab-videos { flex: 1; overflow-y: auto; padding: 12px; display: none; }
+#tab-videos.active { display: block; }
+.video-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.video-card {
+  background: var(--bg3); border: 1px solid var(--border); border-radius: 10px;
+  overflow: hidden; cursor: pointer; transition: all .2s;
+}
+.video-card:hover { border-color: var(--gold)66; transform: translateY(-2px); }
+.video-thumb {
+  aspect-ratio: 16/9; background: var(--bg4); display: flex; align-items: center;
+  justify-content: center; font-size: 28px;
+}
+.video-info { padding: 6px 8px; }
+.video-name { font-size: 10px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.video-meta { font-size: 9px; color: var(--dim); margin-top: 2px; }
+.video-tag { font-size: 9px; background: var(--blueBg); color: var(--blue); padding: 1px 6px; border-radius: 10px; display: inline-block; margin-top: 3px; }
+.no-videos { text-align: center; padding: 40px 20px; color: var(--dim); font-size: 13px; }
+
+/* ── NOTES TAB ── */
+#tab-notes { flex: 1; overflow-y: auto; padding: 12px; display: none; }
+#tab-notes.active { display: block; }
+.notes-area {
+  width: 100%; min-height: 120px; background: var(--bg3); border: 1px solid var(--border2);
+  border-radius: 10px; padding: 12px; color: var(--text); font-size: 13px;
+  resize: vertical; outline: none; line-height: 1.6; transition: border-color .2s;
+}
+.notes-area:focus { border-color: var(--gold)66; }
+.notes-save-btn {
+  margin-top: 10px; padding: 10px 20px; background: var(--bg4); border: 1px solid var(--border);
+  color: var(--gold); border-radius: 8px; font-size: 13px; font-weight: 600; transition: all .2s;
+}
+.notes-save-btn:hover { background: var(--gold); color: #000; }
+
+/* Welcome state */
+#welcome-state {
+  flex: 1; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; padding: 32px; text-align: center;
+}
+.welcome-icon { font-size: 48px; margin-bottom: 16px; opacity: .4; }
+.welcome-text { color: var(--dim); font-size: 14px; line-height: 1.6; }
+.welcome-arrow { font-size: 24px; margin-bottom: 8px; animation: bounce 2s ease-in-out infinite; }
+@keyframes bounce { 0%,100%{transform:translateX(-4px)} 50%{transform:translateX(4px)} }
+
+/* ═══════════════════════════════════════════════
+   DROPDOWN SELECTOR (place quick selector)
+═══════════════════════════════════════════════ */
+#selector-bar {
+  flex-shrink: 0; padding: 10px 12px; background: var(--bg2);
+  border-top: 1px solid var(--border); display: flex; gap: 6px; flex-wrap: wrap;
+}
+.sel-field {
+  flex: 1; min-width: 100px; background: var(--bg3); border: 1px solid var(--border2);
+  border-radius: 8px; padding: 8px 10px; font-size: 12px; color: var(--text);
+  outline: none; appearance: none; cursor: pointer; transition: border-color .2s;
+}
+.sel-field:focus { border-color: var(--gold)66; }
+.sel-field option { background: #1a1a1a; }
+#custom-place-wrap { display: none; flex: 2; }
+#custom-place-input {
+  width: 100%; background: var(--bg3); border: 1px solid var(--border2);
+  border-radius: 8px; padding: 8px 10px; font-size: 12px; color: var(--text); outline: none;
+}
+.sel-go-btn {
+  background: linear-gradient(135deg, var(--gold3), var(--gold));
+  color: #000; font-weight: 700; font-size: 12px; border-radius: 8px;
+  padding: 8px 16px; transition: all .2s; flex-shrink: 0; white-space: nowrap;
+}
+.sel-go-btn:hover { transform: translateY(-1px); }
+
+/* ═══════════════════════════════════════════════
+   UPLOAD MODAL
+═══════════════════════════════════════════════ */
+.modal-overlay {
+  position: fixed; inset: 0; z-index: 800;
+  background: rgba(0,0,0,.88); backdrop-filter: blur(6px);
+  display: none; align-items: center; justify-content: center; padding: 16px;
+}
+.modal-overlay.open { display: flex; }
+.modal-box {
+  background: linear-gradient(160deg,#120d00,#0d0d0d,#060612);
+  border: 1px solid var(--gold)44; border-radius: 20px; width: 100%;
+  max-width: 540px; max-height: 92vh; overflow-y: auto; padding: 26px 24px;
+  box-shadow: 0 0 80px #C9A84C14;
+  animation: modal-in .25s cubic-bezier(.34,1.56,.64,1);
+}
+@keyframes modal-in { from{transform:scale(.92);opacity:0} to{transform:scale(1);opacity:1} }
+.modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+.modal-title { font-family: var(--serif); font-size: 22px; color: var(--gold2); }
+.modal-close {
+  background: var(--bg3); border: 1px solid var(--border); color: var(--dim);
+  width: 32px; height: 32px; border-radius: 50%; font-size: 18px;
+  display: flex; align-items: center; justify-content: center; transition: all .2s;
+}
+.modal-close:hover { background: var(--red); color: #fff; border-color: var(--red); }
+.m-label { font-size: 10px; color: var(--dim); letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 6px; }
+.m-field {
+  width: 100%; background: var(--bg3); border: 1px solid var(--border2);
+  border-radius: 10px; padding: 11px 13px; font-size: 13px; color: var(--text);
+  outline: none; appearance: none; margin-bottom: 14px; transition: border-color .2s;
+}
+.m-field:focus { border-color: var(--gold)66; }
+.m-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.m-row .m-field { margin-bottom: 0; }
+
+/* path preview */
+.m-path-preview {
+  background: #060600; border: 1px solid var(--gold)22; border-radius: 8px;
+  padding: 10px 12px; font-size: 11px; color: #666; word-break: break-all;
+  line-height: 1.6; margin-bottom: 14px;
+}
+.m-path-preview span { color: var(--gold); font-weight: 600; }
+
+/* dropzone */
+.m-dropzone {
+  border: 2px dashed var(--border2); border-radius: 12px; padding: 24px 16px;
+  text-align: center; cursor: pointer; transition: all .25s; margin-bottom: 14px;
+  background: var(--bg2);
+}
+.m-dropzone:hover, .m-dropzone.drag-over { border-color: var(--gold); background: #110a00; }
+.m-dropzone.has-files { border-color: var(--green); background: var(--greenBg); }
+.m-dz-icon { font-size: 32px; margin-bottom: 6px; }
+.m-dz-text { font-size: 13px; color: var(--dim); }
+.m-dz-sub { font-size: 11px; color: var(--dim2); margin-top: 3px; }
+.m-file-list { margin-top: 10px; }
+.m-file-row {
+  display: flex; align-items: center; gap: 8px; background: var(--bg3);
+  border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px;
+  margin-bottom: 5px; font-size: 12px;
+}
+.m-file-name { flex: 1; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-file-size { color: var(--gold); flex-shrink: 0; }
+.m-file-rm { background: none; color: var(--red); font-size: 16px; line-height: 1; flex-shrink: 0; }
+
+/* progress */
+.m-progress { background: var(--bg3); border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 12px; display: none; }
+.m-progress.show { display: block; }
+.m-prog-top { display: flex; justify-content: space-between; font-size: 12px; color: var(--dim); margin-bottom: 8px; }
+.m-prog-bar-bg { background: var(--bg2); border-radius: 20px; height: 5px; overflow: hidden; margin-bottom: 8px; }
+.m-prog-bar { background: linear-gradient(90deg,var(--gold3),var(--gold2)); height: 100%; border-radius: 20px; transition: width .3s ease; }
+.m-prog-file { font-size: 11px; color: var(--dim2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-result { border-radius: 8px; padding: 10px 14px; font-size: 13px; margin-bottom: 12px; display: none; }
+.m-result.success { background: var(--greenBg); border: 1px solid var(--green)44; color: var(--green); display: block; }
+.m-result.error   { background: var(--redBg); border: 1px solid var(--red)44; color: var(--red); display: block; }
+
+.m-upload-btn {
+  width: 100%; padding: 16px; background: linear-gradient(135deg,var(--gold3),var(--gold),var(--gold2));
+  color: #000; font-weight: 700; font-size: 15px; border-radius: 14px;
+  letter-spacing: .5px; transition: all .2s;
+}
+.m-upload-btn:disabled { background: var(--bg3); color: var(--dim); }
+.m-upload-btn:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 4px 20px var(--gold)44; }
+
+/* ═══════════════════════════════════════════════
+   PLACE DETAIL MODAL
+═══════════════════════════════════════════════ */
+#place-modal { z-index: 900; }
+.place-modal-box {
+  background: linear-gradient(160deg,#120d00,#0d0d0d);
+  border: 1px solid var(--gold)44; border-radius: 20px; width: 100%;
+  max-width: 500px; max-height: 90vh; overflow-y: auto; padding: 24px;
+  box-shadow: 0 0 80px #C9A84C14;
+  animation: modal-in .25s cubic-bezier(.34,1.56,.64,1);
+}
+.place-modal-title { font-family: var(--serif); font-size: 24px; color: var(--gold2); margin-bottom: 4px; }
+.place-modal-path { font-size: 11px; color: var(--dim); margin-bottom: 16px; }
+.place-status-row { display: flex; gap: 8px; margin-bottom: 16px; }
+.status-toggle {
+  flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 10px 8px; border-radius: 10px; cursor: pointer; font-size: 12px;
+  font-weight: 600; border: 1px solid var(--border2); background: var(--bg3);
+  color: var(--dim); transition: all .2s;
+}
+.status-toggle.active.visited { background: var(--greenBg); border-color: var(--green)66; color: var(--green); }
+.status-toggle.active.vlogged { background: var(--blueBg); border-color: var(--blue)66; color: var(--blue); }
+.status-toggle.active.uploaded { background: var(--amberBg); border-color: var(--amber)66; color: var(--amber); }
+.place-notes { width: 100%; min-height: 80px; background: var(--bg3); border: 1px solid var(--border2); border-radius: 10px; padding: 10px 12px; color: var(--text); font-size: 13px; resize: vertical; outline: none; line-height: 1.6; margin-bottom: 12px; }
+.place-notes:focus { border-color: var(--gold)44; }
+.place-save-btn { padding: 10px 20px; background: var(--gold); color: #000; font-weight: 700; border-radius: 8px; font-size: 13px; transition: all .2s; }
+.place-upload-btn {
+  padding: 10px 20px; background: var(--bg4); border: 1px solid var(--gold)44;
+  color: var(--gold); font-weight: 600; border-radius: 8px; font-size: 13px; transition: all .2s;
+}
+.place-upload-btn:hover { background: var(--gold); color: #000; }
+.place-vid-section { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 16px; }
+.place-vid-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; margin-top: 10px; }
+.place-vid-card { background: var(--bg3); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.place-vid-thumb { aspect-ratio:16/9; display:flex; align-items:center; justify-content:center; font-size:22px; background:var(--bg4); }
+.place-vid-name { font-size:10px; color:var(--dim); padding:4px 6px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* ═══════════════════════════════════════════════
+   MOBILE TABS
+═══════════════════════════════════════════════ */
+#mobile-tabs { display: none; flex-shrink: 0; background: var(--bg2); border-top: 1px solid var(--border); }
+.m-tab-btn {
+  flex: 1; padding: 12px 6px; text-align: center; font-size: 10px; font-weight: 600;
+  color: var(--dim); letter-spacing: .8px; text-transform: uppercase; cursor: pointer;
+  border-top: 2px solid transparent; transition: all .2s;
+}
+.m-tab-btn.active { color: var(--gold); border-color: var(--gold); }
+
+/* ═══════════════════════════════════════════════
+   RESPONSIVE
+═══════════════════════════════════════════════ */
+@media (max-width: 768px) {
+  body { overflow: auto; }
+  #app { height: 100dvh; }
+  #body { flex-direction: column; flex: 1; min-height: 0; }
+  #map-panel { flex: 0 0 40dvh; }
+  #explorer-panel { flex: 1; min-height: 0; }
+  #mobile-tabs { display: flex; }
+  .h-stats { display: none; }
+  .h-title { font-size: 15px; }
+  #header { height: 52px; padding: 0 14px; gap: 10px; }
+  .h-btn span { display: none; }
+  .h-btn { padding: 0 10px; }
+}
+
+@media (max-width: 480px) {
+  .auth-title { font-size: 22px; }
+  .m-row { grid-template-columns: 1fr; }
+}
+
+/* ═══════════════════════════════════════════════
+   MISC UTILITIES
+═══════════════════════════════════════════════ */
+.gold-text { color: var(--gold); }
+.green-text { color: var(--green); }
+.dim-text { color: var(--dim); }
+.serif { font-family: var(--serif); }
+.section-label {
+  font-size: 10px; color: var(--dim); letter-spacing: 1.5px;
+  text-transform: uppercase; margin-bottom: 8px; padding-left: 2px;
+}
+.empty-state { text-align: center; padding: 40px 20px; color: var(--dim); }
+.spinner { animation: spin 1s linear infinite; display: inline-block; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.fade-in { animation: fadein .3s ease; }
+@keyframes fadein { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+
+/* state tag on map popup */
+.popup-state { font-family: var(--serif); font-size: 16px; color: var(--gold2); font-weight: 600; }
+.popup-stats { font-size: 12px; color: var(--dim); margin-top: 4px; }
+.popup-btn {
+  display: inline-block; margin-top: 8px; padding: 6px 14px;
+  background: var(--gold); color: #000; font-weight: 700;
+  font-size: 12px; border-radius: 6px; cursor: pointer;
+  border: none; width: 100%; text-align: center;
+}
+.leaflet-popup-content-wrapper {
+  background: rgba(10,10,6,.95) !important; border: 1px solid #C9A84C44 !important;
+  border-radius: 12px !important; box-shadow: 0 0 40px rgba(0,0,0,.8) !important;
+  padding: 0 !important;
+}
+.leaflet-popup-content { margin: 12px 16px !important; }
+.leaflet-popup-tip { background: rgba(10,10,6,.95) !important; }
+.leaflet-popup-close-button { color: var(--dim) !important; top: 8px !important; right: 10px !important; }
+</style>
+</head>
+<body>
+
+<!-- ══ AUTH OVERLAY ══ -->
+<div id="auth-overlay">
+  <div class="auth-logo">🇮🇳</div>
+  <div class="auth-title">India Vlog Tracker</div>
+  <div class="auth-sub">Your Journey · Your Story</div>
+  <div class="auth-card">
+    <div class="auth-label">Enter PIN to continue</div>
+    <input id="auth-pin" class="auth-input" type="password" inputmode="numeric"
+           maxlength="8" placeholder="••••" autocomplete="off">
+    <button class="auth-btn" onclick="doLogin()">ENTER →</button>
+    <div class="auth-err" id="auth-err"></div>
+  </div>
+  <div class="auth-url">
+    <small>Open on any device on your WiFi:</small>
+    <code>http://{{ local_ip }}:{{ port }}</code>
+  </div>
+</div>
+
+<!-- ══ MAIN APP ══ -->
+<div id="app" style="display:none">
+
+  <!-- HEADER -->
+  <div id="header">
+    <div class="h-brand">
+      <span class="h-flag">🎬</span>
+      <span class="h-title">Vlog Tracker</span>
+    </div>
+    <div class="h-stats">
+      <div class="h-stat"><span class="h-stat-val" id="hs-states">—</span><span class="h-stat-lbl">States</span></div>
+      <div class="h-stat"><span class="h-stat-val" id="hs-places">—</span><span class="h-stat-lbl">Places</span></div>
+      <div class="h-stat"><span class="h-stat-val" id="hs-pct">—</span><span class="h-stat-lbl">Coverage</span></div>
+      <div class="h-stat"><span class="h-stat-val" id="hs-videos">—</span><span class="h-stat-lbl">Videos</span></div>
+    </div>
+    <div class="h-actions">
+      <button class="h-btn gold" onclick="openUploadModal()">📤 <span>Upload</span></button>
+      <button class="h-btn" onclick="toggleBrowse()">📁 <span>Browse</span></button>
+    </div>
+  </div>
+
+  <!-- BODY -->
+  <div id="body">
+
+    <!-- LEFT: MAP -->
+    <div id="map-panel">
+      <div id="map-container">
+        <div id="map"></div>
+        <div id="map-legend">
+          <div class="legend-title">Coverage</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#10B981"></div>Fully explored</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#F59E0B"></div>Partial visit</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#252525;border:1px solid #333"></div>Not visited</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: EXPLORER -->
+    <div id="explorer-panel">
+
+      <!-- Welcome state -->
+      <div id="welcome-state">
+        <div class="welcome-arrow">←</div>
+        <div class="welcome-icon">🗺️</div>
+        <div class="welcome-text">Click any state on the map<br>or use the selector below<br>to explore places</div>
+      </div>
+
+      <!-- State content (hidden until state selected) -->
+      <div id="state-content" style="display:none; flex:1; flex-direction:column; min-height:0; overflow:hidden;">
+        <div id="exp-header">
+          <div class="exp-state-name" id="exp-state-name">State Name</div>
+          <div class="exp-state-sub" id="exp-state-sub">0 cities · 0 places</div>
+          <div class="exp-progress-row">
+            <div class="exp-progress-bar-bg">
+              <div class="exp-progress-bar" id="exp-progress-bar" style="width:0%"></div>
+            </div>
+            <div class="exp-progress-pct" id="exp-progress-pct">0%</div>
+          </div>
+          <div class="exp-tabs">
+            <div class="exp-tab active" data-tab="places" onclick="switchExpTab('places')">📍 Places</div>
+            <div class="exp-tab" data-tab="videos" onclick="switchExpTab('videos')">🎬 Videos</div>
+            <div class="exp-tab" data-tab="notes" onclick="switchExpTab('notes')">📝 Notes</div>
+          </div>
+        </div>
+        <div id="exp-content">
+          <div id="tab-places" class="active"></div>
+          <div id="tab-videos"></div>
+          <div id="tab-notes">
+            <textarea class="notes-area" id="state-notes" placeholder="Notes about this state, travel plans, memories..."></textarea>
+            <button class="notes-save-btn" onclick="saveStateNotes()">Save Notes</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- SELECTOR BAR -->
+      <div id="selector-bar">
+        <select class="sel-field" id="sel-state" onchange="onSelStateChange()">
+          <option value="">— Select State —</option>
+        </select>
+        <select class="sel-field" id="sel-city" onchange="onSelCityChange()" disabled>
+          <option value="">— City —</option>
+        </select>
+        <select class="sel-field" id="sel-place" onchange="onSelPlaceChange()" disabled>
+          <option value="">— Place —</option>
+        </select>
+        <div id="custom-place-wrap">
+          <input id="custom-place-input" class="field" type="text" placeholder="Type place name...">
+        </div>
+        <button class="sel-go-btn" onclick="goToSelection()">Go →</button>
+      </div>
+
+    </div><!-- /explorer-panel -->
+  </div><!-- /body -->
+
+  <!-- MOBILE TABS -->
+  <div id="mobile-tabs">
+    <div class="m-tab-btn active" onclick="showMobileTab('map')">🗺️ Map</div>
+    <div class="m-tab-btn" onclick="showMobileTab('explore')">📍 Explore</div>
+  </div>
+
+</div><!-- /app -->
+
+<!-- ══ UPLOAD MODAL ══ -->
+<div class="modal-overlay" id="upload-modal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div class="modal-title">📤 Upload Footage</div>
+      <button class="modal-close" onclick="closeModal('upload-modal')">×</button>
+    </div>
+
+    <div class="section-label">State</div>
+    <select class="m-field" id="m-state" onchange="onMStateChange()">
+      <option value="">— Select State —</option>
+    </select>
+
+    <div class="m-row">
+      <div>
+        <div class="section-label">City</div>
+        <select class="m-field" id="m-city" onchange="onMCityChange()" disabled>
+          <option value="">— City —</option>
+        </select>
+      </div>
+      <div>
+        <div class="section-label">Specific Place</div>
+        <select class="m-field" id="m-place" onchange="onMPlaceChange()" disabled>
+          <option value="">— Place —</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="m-custom-wrap" style="display:none">
+      <div class="section-label">Custom Place Name</div>
+      <input class="m-field" id="m-custom" type="text" placeholder="e.g. Local Market, Mountain View...">
+    </div>
+
+    <div class="section-label">Category / Shot Type</div>
+    <select class="m-field" id="m-category">
+      <option value="">— Select Category —</option>
+    </select>
+
+    <div class="m-path-preview" id="m-path-preview">Select state → city → place to see folder path</div>
+
+    <!-- Dropzone -->
+    <div class="m-dropzone" id="m-dropzone" onclick="document.getElementById('m-file-input').click()">
+      <input type="file" id="m-file-input" multiple
+             accept="video/*,image/*,.mp4,.mov,.avi,.mts,.m2ts,.dng,.raw,.cr2,.arw"
+             style="display:none" onchange="onMFilePick(this.files)">
+      <div class="m-dz-icon">📱</div>
+      <div class="m-dz-text">Tap to pick files</div>
+      <div class="m-dz-sub">Video · Photo · Drone · GoPro</div>
+      <div class="m-file-list" id="m-file-list"></div>
+    </div>
+
+    <div class="section-label">Note (optional)</div>
+    <textarea class="m-field" id="m-note" rows="2" placeholder="Shot details, best angle, feelings..."></textarea>
+
+    <div class="m-progress" id="m-progress">
+      <div class="m-prog-top"><span id="m-prog-label">Uploading...</span><span id="m-prog-pct">0%</span></div>
+      <div class="m-prog-bar-bg"><div class="m-prog-bar" id="m-prog-bar" style="width:0"></div></div>
+      <div class="m-prog-file" id="m-prog-file"></div>
+    </div>
+    <div class="m-result" id="m-result"></div>
+
+    <button class="m-upload-btn" id="m-upload-btn" onclick="doUpload()" disabled>
+      Select files to upload
+    </button>
+  </div>
+</div>
+
+<!-- ══ PLACE DETAIL MODAL ══ -->
+<div class="modal-overlay" id="place-modal">
+  <div class="modal-box place-modal-box">
+    <div class="modal-header">
+      <div>
+        <div class="place-modal-title" id="pm-title">Place Name</div>
+        <div class="place-modal-path" id="pm-path">State → City</div>
+      </div>
+      <button class="modal-close" onclick="closeModal('place-modal')">×</button>
+    </div>
+
+    <div class="place-status-row">
+      <div class="status-toggle visited" id="pm-visited" onclick="togglePlaceStatus('visited')">
+        📍 <span>Visited</span>
+      </div>
+      <div class="status-toggle vlogged" id="pm-vlogged" onclick="togglePlaceStatus('vlogged')">
+        🎬 <span>Vlogged</span>
+      </div>
+      <div class="status-toggle uploaded" id="pm-uploaded" onclick="togglePlaceStatus('uploaded')">
+        📤 <span>Uploaded</span>
+      </div>
+    </div>
+
+    <div class="section-label">Personal Notes</div>
+    <textarea class="place-notes" id="pm-notes" placeholder="What did you see, feel, discover..."></textarea>
+    <div style="display:flex;gap:8px;margin-bottom:16px">
+      <button class="place-save-btn" onclick="savePlaceNotes()">Save</button>
+      <button class="place-upload-btn" onclick="openUploadFromPlace()">📤 Add Video</button>
+    </div>
+
+    <div class="place-vid-section">
+      <div class="section-label">Videos from this place</div>
+      <div class="place-vid-grid" id="pm-videos"></div>
+    </div>
+  </div>
+</div>
+
+<!-- SCRIPTS -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ════════════════════════════════════════════════════════════
+//  DATA (injected from Flask)
+// ════════════════════════════════════════════════════════════
+const INDIA_DATA = {{ india_data|safe }};
+const CATEGORIES = {{ categories|safe }};
+
+// ════════════════════════════════════════════════════════════
+//  STATE
+// ════════════════════════════════════════════════════════════
+let PIN = '';
+let visitData    = {};   // { "state|city|place": {visited,vlogged,uploaded,notes} }
+let videoData    = {};   // { "state|city|place": [...] }
+let currentState = null;
+let currentPlaceContext = null; // { state, city, place } for place modal
+let selectedFiles = [];
+let indiaGeoLayer = null;
+let map = null;
+
+// GeoJSON → my data name normaliser
+const GEO_NAME_MAP = {
+  'Orissa': 'Odisha', 'Uttaranchal': 'Uttarakhand',
+  'Jammu and Kashmir': 'Jammu & Kashmir',
+  'Andaman and Nicobar': 'Andaman & Nicobar',
+  'Dadra and Nagar Haveli': 'Dadra & Nagar Haveli',
+  'Daman and Diu': 'Daman & Diu',
+};
+const normaliseName = n => GEO_NAME_MAP[n] || n;
+
+// ════════════════════════════════════════════════════════════
+//  AUTH
+// ════════════════════════════════════════════════════════════
+document.getElementById('auth-pin').addEventListener('keydown', e => {
+  if (e.key === 'Enter') doLogin();
+});
+
+async function doLogin() {
+  const pin = document.getElementById('auth-pin').value.trim();
+  if (!pin) { setAuthErr('Enter PIN'); return; }
+  try {
+    const r = await fetch('/api/auth', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ pin })
+    });
+    const d = await r.json();
+    if (d.ok) {
+      PIN = pin;
+      const overlay = document.getElementById('auth-overlay');
+      overlay.classList.add('fade-out');
+      setTimeout(() => { overlay.style.display='none'; }, 400);
+      document.getElementById('app').style.display = 'flex';
+      initApp();
+    } else {
+      setAuthErr('Wrong PIN. Try again.');
+      document.getElementById('auth-pin').value = '';
+    }
+  } catch(e) {
+    setAuthErr('Cannot reach server — check WiFi.');
+  }
+}
+function setAuthErr(msg) { document.getElementById('auth-err').textContent = msg; }
+
+// ════════════════════════════════════════════════════════════
+//  INIT
+// ════════════════════════════════════════════════════════════
+async function initApp() {
+  populateAllSelectors();
+  initMap();
+  await loadVisits();
+  loadStats();
+}
+
+// ════════════════════════════════════════════════════════════
+//  MAP
+// ════════════════════════════════════════════════════════════
+function initMap() {
+  map = L.map('map', {
+    center: [22.5, 82.5], zoom: 5, minZoom: 4, maxZoom: 9,
+    zoomControl: true,
+    maxBounds: [[5, 65], [38, 100]],
+    attributionControl: false,
+  });
+
+  // Dark tile layer
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', {
+    maxZoom: 19,
+  }).addTo(map);
+
+  // Load India GeoJSON
+  fetch('https://raw.githubusercontent.com/geohacker/india/master/state/india_state.geojson')
+    .then(r => r.json())
+    .then(data => {
+      indiaGeoLayer = L.geoJSON(data, {
+        style: styleFeature,
+        onEachFeature: onEachFeature,
+      }).addTo(map);
+      refreshMap();
+    })
+    .catch(() => {
+      // Fallback: just show message
+      console.warn('Could not load India GeoJSON — need internet connection');
+    });
+}
+
+function styleFeature(feature) {
+  const name = normaliseName(feature.properties.NAME_1 || feature.properties.ST_NM || '');
+  const level = getCoverageLevel(name);
+  return {
+    fillColor: level === 'full' ? '#10B98166' : level === 'partial' ? '#F59E0B55' : '#1a1a2a',
+    fillOpacity: 1,
+    color: '#C9A84C44',
+    weight: 1.5,
+  };
+}
+
+function getCoverageLevel(stateName) {
+  const sd = INDIA_DATA[stateName];
+  if (!sd) return 'none';
+  let totalPlaces = 0, visitedPlaces = 0;
+  for (const [city, places] of Object.entries(sd.cities)) {
+    for (const place of places) {
+      totalPlaces++;
+      const key = `${stateName}|${city}|${place}`;
+      if (visitData[key]?.visited) visitedPlaces++;
+    }
+  }
+  if (visitedPlaces === 0) return 'none';
+  if (visitedPlaces === totalPlaces) return 'full';
+  return 'partial';
+}
+
+function getStateCoverageCounts(stateName) {
+  const sd = INDIA_DATA[stateName];
+  if (!sd) return { visited: 0, total: 0 };
+  let total = 0, visited = 0;
+  for (const [city, places] of Object.entries(sd.cities)) {
+    for (const place of places) {
+      total++;
+      const key = `${stateName}|${city}|${place}`;
+      if (visitData[key]?.visited) visited++;
+    }
+  }
+  return { visited, total };
+}
+
+function onEachFeature(feature, layer) {
+  const rawName = feature.properties.NAME_1 || feature.properties.ST_NM || '';
+  const name = normaliseName(rawName);
+
+  layer.on({
+    mouseover: e => {
+      const l = e.target;
+      l.setStyle({ fillOpacity: 0.85, weight: 2.5, color: '#F4D03F88' });
+      if (!L.Browser.ie && !L.Browser.opera && !L.Browser.edge) l.bringToFront();
+    },
+    mouseout: e => {
+      indiaGeoLayer && indiaGeoLayer.resetStyle(e.target);
+    },
+    click: () => selectStateOnMap(name),
+  });
+
+  const { visited, total } = getStateCoverageCounts(name);
+  layer.bindTooltip(name, { className: 'map-tooltip', sticky: true, direction: 'top' });
+  layer.bindPopup(() => {
+    const { visited, total } = getStateCoverageCounts(name);
+    const pct = total ? Math.round(visited/total*100) : 0;
+    return `
+      <div class="popup-state">${name}</div>
+      <div class="popup-stats">${visited}/${total} places · ${pct}% covered</div>
+      <button class="popup-btn" onclick="selectState('${name}')">Explore →</button>
+    `;
+  }, { maxWidth: 200 });
+}
+
+function refreshMap() {
+  if (!indiaGeoLayer) return;
+  indiaGeoLayer.eachLayer(layer => {
+    const name = normaliseName(layer.feature.properties.NAME_1 || layer.feature.properties.ST_NM || '');
+    indiaGeoLayer.resetStyle(layer);
+    // re-apply style
+    layer.setStyle(styleFeature(layer.feature));
+  });
+}
+
+function selectStateOnMap(name) {
+  map.closePopup();
+  selectState(name);
+  // Mobile: switch to explore tab
+  if (window.innerWidth <= 768) showMobileTab('explore');
+}
+
+// ════════════════════════════════════════════════════════════
+//  LOAD DATA FROM SERVER
+// ════════════════════════════════════════════════════════════
+async function loadVisits() {
+  try {
+    const r = await fetch('/api/visits?pin=' + PIN);
+    const d = await r.json();
+    visitData = {};
+    for (const v of d.visits) {
+      const key = `${v.state}|${v.city}|${v.place}`;
+      visitData[key] = v;
+    }
+    refreshMap();
+  } catch(e) {}
+}
+
+async function loadStats() {
+  try {
+    const r = await fetch('/api/stats?pin=' + PIN);
+    const d = await r.json();
+    document.getElementById('hs-states').textContent = `${d.visited_states}/${d.total_states}`;
+    document.getElementById('hs-places').textContent = `${d.visited_places}/${d.total_places}`;
+    document.getElementById('hs-pct').textContent = `${d.pct}%`;
+    document.getElementById('hs-videos').textContent = d.uploaded;
+  } catch(e) {}
+}
+
+// ════════════════════════════════════════════════════════════
+//  STATE EXPLORER
+// ════════════════════════════════════════════════════════════
+async function selectState(stateName) {
+  if (!INDIA_DATA[stateName]) return;
+  currentState = stateName;
+
+  // Update selector
+  const ss = document.getElementById('sel-state');
+  ss.value = stateName;
+  onSelStateChange(false);
+
+  // Show state content
+  document.getElementById('welcome-state').style.display = 'none';
+  const sc = document.getElementById('state-content');
+  sc.style.display = 'flex';
+
+  // Header
+  const sd = INDIA_DATA[stateName];
+  const totalCities = Object.keys(sd.cities).length;
+  const totalPlaces = Object.values(sd.cities).reduce((a,p)=>a+p.length,0);
+  const { visited, total } = getStateCoverageCounts(stateName);
+  const pct = total ? Math.round(visited/total*100) : 0;
+
+  document.getElementById('exp-state-name').textContent = stateName;
+  document.getElementById('exp-state-sub').textContent = `${totalCities} cities · ${totalPlaces} places`;
+  document.getElementById('exp-progress-bar').style.width = pct + '%';
+  document.getElementById('exp-progress-pct').textContent = pct + '%';
+
+  // Load videos for this state
+  await loadStateVideos(stateName);
+
+  renderPlaces(stateName);
+  renderVideosTab(stateName);
+  switchExpTab('places');
+}
+
+function renderPlaces(stateName) {
+  const sd = INDIA_DATA[stateName];
+  const container = document.getElementById('tab-places');
+  container.innerHTML = '';
+
+  for (const [city, places] of Object.entries(sd.cities)) {
+    // Count visited in city
+    const cityVisited = places.filter(p => visitData[`${stateName}|${city}|${p}`]?.visited).length;
+    const cityTotal = places.length;
+    const pillClass = cityVisited === 0 ? 'none' : cityVisited === cityTotal ? 'full' : 'partial';
+    const pillText  = cityVisited === 0 ? '○ Not started' : cityVisited === cityTotal ? '✓ Complete' : `${cityVisited}/${cityTotal}`;
+
+    const group = document.createElement('div');
+    group.className = 'city-group fade-in';
+
+    const header = document.createElement('div');
+    header.className = 'city-header';
+    header.innerHTML = `
+      <span class="city-chevron">▶</span>
+      <span class="city-name">${city}</span>
+      <span class="city-pill ${pillClass}">${pillText}</span>
+    `;
+    header.addEventListener('click', () => {
+      header.classList.toggle('open');
+      placeList.classList.toggle('open');
+    });
+
+    const placeList = document.createElement('div');
+    placeList.className = 'city-places';
+
+    for (const place of places) {
+      const key = `${stateName}|${city}|${place}`;
+      const v = visitData[key] || {};
+      const isVisited = !!v.visited;
+      const isVlogged = !!v.vlogged;
+      const isUploaded = !!v.uploaded;
+      const videoCount = (videoData[key] || []).length;
+
+      const row = document.createElement('div');
+      row.className = 'place-row';
+      row.innerHTML = `
+        <div class="place-check ${isVisited ? 'visited' : ''}">${isVisited ? '✓' : ''}</div>
+        <span class="place-name ${isVisited ? 'visited-text' : ''}">${place}</span>
+        <div class="place-icons">
+          <span class="place-icon ${isVlogged ? 'active' : ''}" title="Vlogged">🎬</span>
+          <span class="place-icon ${isUploaded ? 'active' : ''}" title="Uploaded">📤</span>
+        </div>
+        ${videoCount > 0 ? `<span class="place-video-count">${videoCount}🎥</span>` : ''}
+      `;
+      row.addEventListener('click', () => openPlaceModal(stateName, city, place));
+      // Quick check toggle on checkbox click
+      row.querySelector('.place-check').addEventListener('click', e => {
+        e.stopPropagation();
+        quickToggleVisit(stateName, city, place, !isVisited);
+      });
+      placeList.appendChild(row);
+    }
+
+    group.appendChild(header);
+    group.appendChild(placeList);
+    container.appendChild(group);
+  }
+}
+
+async function quickToggleVisit(state, city, place, value) {
+  await fetch('/api/visit?pin=' + PIN, {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ pin: PIN, state, city, place, field: 'visited', value })
+  });
+  await loadVisits();
+  renderPlaces(state);
+  const { visited, total } = getStateCoverageCounts(state);
+  const pct = total ? Math.round(visited/total*100) : 0;
+  document.getElementById('exp-progress-bar').style.width = pct + '%';
+  document.getElementById('exp-progress-pct').textContent = pct + '%';
+  loadStats();
+}
+
+async function loadStateVideos(stateName) {
+  try {
+    const r = await fetch(`/api/videos?pin=${PIN}&state=${encodeURIComponent(stateName)}`);
+    const d = await r.json();
+    videoData = {};
+    for (const v of d.videos) {
+      const key = `${v.state}|${v.city}|${v.place}`;
+      if (!videoData[key]) videoData[key] = [];
+      videoData[key].push(v);
+    }
+  } catch(e) {}
+}
+
+function renderVideosTab(stateName) {
+  const container = document.getElementById('tab-videos');
+  const allVids = Object.entries(videoData)
+    .filter(([k]) => k.startsWith(stateName + '|'))
+    .flatMap(([,vs]) => vs);
+
+  if (allVids.length === 0) {
+    container.innerHTML = '<div class="no-videos">No videos uploaded for this state yet.<br><br>Upload your footage to start building your library! 🎬</div>';
+    return;
+  }
+
+  container.innerHTML = `<div class="video-grid">` +
+    allVids.map(v => `
+      <div class="video-card">
+        <div class="video-thumb">${fileIcon(v.filename)}</div>
+        <div class="video-info">
+          <div class="video-name">${v.filename}</div>
+          <div class="video-meta">${v.city} · ${v.filesize}</div>
+          <span class="video-tag">${v.category}</span>
+        </div>
+      </div>
+    `).join('') + `</div>`;
+}
+
+// ════════════════════════════════════════════════════════════
+//  PLACE MODAL
+// ════════════════════════════════════════════════════════════
+async function openPlaceModal(state, city, place) {
+  currentPlaceContext = { state, city, place };
+  const key = `${state}|${city}|${place}`;
+  const v = visitData[key] || {};
+
+  document.getElementById('pm-title').textContent = place;
+  document.getElementById('pm-path').textContent = `${state}  →  ${city}`;
+  document.getElementById('pm-notes').value = v.notes || '';
+
+  // Status toggles
+  setStatusToggle('pm-visited', !!v.visited);
+  setStatusToggle('pm-vlogged', !!v.vlogged);
+  setStatusToggle('pm-uploaded', !!v.uploaded);
+
+  // Videos
+  const vids = videoData[key] || [];
+  const vgrid = document.getElementById('pm-videos');
+  if (vids.length === 0) {
+    vgrid.innerHTML = '<div style="color:var(--dim);font-size:12px;grid-column:1/-1">No videos yet</div>';
+  } else {
+    vgrid.innerHTML = vids.map(v => `
+      <div class="place-vid-card">
+        <div class="place-vid-thumb">${fileIcon(v.filename)}</div>
+        <div class="place-vid-name">${v.filename}</div>
+      </div>
+    `).join('');
+  }
+
+  openModal('place-modal');
+}
+
+function setStatusToggle(id, active) {
+  const el = document.getElementById(id);
+  if (active) el.classList.add('active'); else el.classList.remove('active');
+}
+
+async function togglePlaceStatus(field) {
+  if (!currentPlaceContext) return;
+  const { state, city, place } = currentPlaceContext;
+  const key = `${state}|${city}|${place}`;
+  const v = visitData[key] || {};
+  const newVal = !v[field];
+
+  setStatusToggle(`pm-${field}`, newVal);
+
+  await fetch('/api/visit?pin=' + PIN, {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ pin: PIN, state, city, place, field, value: newVal })
+  });
+  await loadVisits();
+  if (currentState) renderPlaces(currentState);
+  loadStats();
+}
+
+async function savePlaceNotes() {
+  if (!currentPlaceContext) return;
+  const { state, city, place } = currentPlaceContext;
+  const notes = document.getElementById('pm-notes').value;
+  await fetch('/api/visit?pin=' + PIN, {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ pin: PIN, state, city, place, field: 'notes', notes })
+  });
+  await loadVisits();
+}
+
+function openUploadFromPlace() {
+  if (!currentPlaceContext) return;
+  closeModal('place-modal');
+  const { state, city, place } = currentPlaceContext;
+  openUploadModal(state, city, place);
+}
+
+// ════════════════════════════════════════════════════════════
+//  SELECTORS
+// ════════════════════════════════════════════════════════════
+function populateAllSelectors() {
+  const states = Object.keys(INDIA_DATA).sort();
+  ['sel-state', 'm-state'].forEach(id => {
+    const el = document.getElementById(id);
+    states.forEach(s => {
+      const o = document.createElement('option'); o.value = s; o.textContent = s;
+      el.appendChild(o);
+    });
+  });
+  CATEGORIES.forEach(c => {
+    const o = document.createElement('option'); o.value = c; o.textContent = c;
+    document.getElementById('m-category').appendChild(o);
+  });
+}
+
+function onSelStateChange(autoSelect = true) {
+  const state = document.getElementById('sel-state').value;
+  const cityEl = document.getElementById('sel-city');
+  cityEl.innerHTML = '<option value="">— City —</option>';
+  cityEl.disabled = !state;
+  document.getElementById('sel-place').innerHTML = '<option value="">— Place —</option>';
+  document.getElementById('sel-place').disabled = true;
+  document.getElementById('custom-place-wrap').style.display = 'none';
+
+  if (state) {
+    Object.keys(INDIA_DATA[state].cities).forEach(c => {
+      const o = document.createElement('option'); o.value = c; o.textContent = c;
+      cityEl.appendChild(o);
+    });
+    if (autoSelect) selectState(state);
+  }
+}
+
+function onSelCityChange() {
+  const state = document.getElementById('sel-state').value;
+  const city  = document.getElementById('sel-city').value;
+  const placeEl = document.getElementById('sel-place');
+  placeEl.innerHTML = '<option value="">— Place —</option>';
+  placeEl.disabled = !city;
+  document.getElementById('custom-place-wrap').style.display = 'none';
+
+  if (city) {
+    const places = INDIA_DATA[state]?.cities[city] || [];
+    places.forEach(p => {
+      const o = document.createElement('option'); o.value = p; o.textContent = p;
+      placeEl.appendChild(o);
+    });
+    const other = document.createElement('option'); other.value = '__other__'; other.textContent = '+ Other (type name)';
+    placeEl.appendChild(other);
+  }
+}
+
+function onSelPlaceChange() {
+  const val = document.getElementById('sel-place').value;
+  document.getElementById('custom-place-wrap').style.display = val === '__other__' ? 'flex' : 'none';
+}
+
+function goToSelection() {
+  const state = document.getElementById('sel-state').value;
+  const city  = document.getElementById('sel-city').value;
+  const place = document.getElementById('sel-place').value;
+  const custom = document.getElementById('custom-place-input').value.trim();
+  const finalPlace = place === '__other__' ? custom : place;
+
+  if (state) selectState(state);
+  if (state && city && finalPlace) {
+    // Open place modal directly
+    setTimeout(() => openPlaceModal(state, city, finalPlace), 200);
+  }
+}
+
+// ── UPLOAD MODAL SELECTORS ──
+function onMStateChange() {
+  const state = document.getElementById('m-state').value;
+  const cityEl = document.getElementById('m-city');
+  cityEl.innerHTML = '<option value="">— City —</option>';
+  cityEl.disabled = !state;
+  document.getElementById('m-place').innerHTML = '<option value="">— Place —</option>';
+  document.getElementById('m-place').disabled = true;
+  document.getElementById('m-custom-wrap').style.display = 'none';
+  if (state) {
+    Object.keys(INDIA_DATA[state].cities).forEach(c => {
+      const o = document.createElement('option'); o.value = c; o.textContent = c;
+      cityEl.appendChild(o);
+    });
+  }
+  updateMPathPreview();
+}
+
+function onMCityChange() {
+  const state = document.getElementById('m-state').value;
+  const city  = document.getElementById('m-city').value;
+  const placeEl = document.getElementById('m-place');
+  placeEl.innerHTML = '<option value="">— Place —</option>';
+  placeEl.disabled = !city;
+  document.getElementById('m-custom-wrap').style.display = 'none';
+  if (city) {
+    const places = INDIA_DATA[state]?.cities[city] || [];
+    places.forEach(p => {
+      const o = document.createElement('option'); o.value = p; o.textContent = p;
+      placeEl.appendChild(o);
+    });
+    const other = document.createElement('option'); other.value = '__other__'; other.textContent = '+ Other (type name)';
+    placeEl.appendChild(other);
+  }
+  updateMPathPreview();
+}
+
+function onMPlaceChange() {
+  const val = document.getElementById('m-place').value;
+  document.getElementById('m-custom-wrap').style.display = val === '__other__' ? 'block' : 'none';
+  updateMPathPreview();
+}
+
+function getMPlace() {
+  const p = document.getElementById('m-place').value;
+  if (p === '__other__') return document.getElementById('m-custom').value.trim();
+  return p;
+}
+
+function updateMPathPreview() {
+  const state = document.getElementById('m-state').value;
+  const city  = document.getElementById('m-city').value;
+  const place = getMPlace();
+  const cat   = document.getElementById('m-category').value;
+  const el    = document.getElementById('m-path-preview');
+  const parts = [state||'…', city||'…', place||'…', cat||'…'];
+  el.innerHTML = 'India Vlog / ' + parts.map((p,i) =>
+    `<span>${p}</span>${i < parts.length-1 ? ' / ' : ''}`
+  ).join('');
+  updateMUploadBtn();
+}
+
+function updateMUploadBtn() {
+  const ok = document.getElementById('m-state').value &&
+             document.getElementById('m-city').value &&
+             getMPlace() &&
+             document.getElementById('m-category').value &&
+             selectedFiles.length > 0;
+  const btn = document.getElementById('m-upload-btn');
+  btn.disabled = !ok;
+  btn.textContent = ok
+    ? `📤 Upload ${selectedFiles.length} file${selectedFiles.length>1?'s':''}  →`
+    : (selectedFiles.length === 0 ? 'Select files to upload' : 'Complete all fields');
+}
+
+document.getElementById('m-category').addEventListener('change', updateMPathPreview);
+document.getElementById('m-custom').addEventListener('input', updateMPathPreview);
+
+// ════════════════════════════════════════════════════════════
+//  UPLOAD
+// ════════════════════════════════════════════════════════════
+function openUploadModal(state, city, place) {
+  document.getElementById('m-result').className = 'm-result';
+  document.getElementById('m-progress').classList.remove('show');
+  selectedFiles = [];
+  renderMFileList();
+
+  if (state) {
+    document.getElementById('m-state').value = state;
+    onMStateChange();
+  }
+  if (city) {
+    document.getElementById('m-city').value = city;
+    onMCityChange();
+  }
+  if (place) {
+    document.getElementById('m-place').value = place;
+    onMPlaceChange();
+  }
+  openModal('upload-modal');
+}
+
+function onMFilePick(files) {
+  for (const f of files) selectedFiles.push(f);
+  renderMFileList();
+  updateMUploadBtn();
+}
+
+function removeMFile(i) { selectedFiles.splice(i,1); renderMFileList(); updateMUploadBtn(); }
+
+function renderMFileList() {
+  const dz = document.getElementById('m-dropzone');
+  const list = document.getElementById('m-file-list');
+  dz.classList.toggle('has-files', selectedFiles.length > 0);
+  list.innerHTML = selectedFiles.map((f,i) => `
+    <div class="m-file-row">
+      <span style="font-size:16px">${fileIcon(f.name)}</span>
+      <span class="m-file-name">${f.name}</span>
+      <span class="m-file-size">${humanSize(f.size)}</span>
+      <button class="m-file-rm" onclick="event.stopPropagation();removeMFile(${i})">×</button>
+    </div>
+  `).join('');
+}
+
+// Drag & drop on modal dropzone
+document.addEventListener('DOMContentLoaded', () => {
+  const dz = document.getElementById('m-dropzone');
+  if (!dz) return;
+  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag-over'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+  dz.addEventListener('drop', e => {
+    e.preventDefault(); dz.classList.remove('drag-over');
+    onMFilePick(e.dataTransfer.files);
+  });
+});
+
+async function doUpload() {
+  const state    = document.getElementById('m-state').value;
+  const city     = document.getElementById('m-city').value;
+  const place    = getMPlace();
+  const category = document.getElementById('m-category').value;
+  const note     = document.getElementById('m-note').value.trim();
+
+  if (!state || !city || !place || !category || !selectedFiles.length) return;
+
+  document.getElementById('m-upload-btn').disabled = true;
+  const prog = document.getElementById('m-progress');
+  prog.classList.add('show');
+  document.getElementById('m-result').className = 'm-result';
+
+  let ok = 0;
+  const failed = [];
+
+  for (let i = 0; i < selectedFiles.length; i++) {
+    const file = selectedFiles[i];
+    document.getElementById('m-prog-label').textContent = `Uploading ${i+1}/${selectedFiles.length}`;
+    document.getElementById('m-prog-file').textContent = file.name;
+    try {
+      await uploadFile(file, state, city, place, category, note, pct => {
+        const overall = ((i / selectedFiles.length) + pct / 100 / selectedFiles.length) * 100;
+        document.getElementById('m-prog-bar').style.width = overall + '%';
+        document.getElementById('m-prog-pct').textContent = Math.round(overall) + '%';
+      });
+      ok++;
+    } catch(e) { failed.push(file.name); }
+  }
+
+  document.getElementById('m-prog-bar').style.width = '100%';
+  const res = document.getElementById('m-result');
+  if (failed.length === 0) {
+    res.className = 'm-result success';
+    res.textContent = `✅ ${ok} file${ok>1?'s':''} saved to ${state} → ${city} → ${place}`;
+  } else {
+    res.className = 'm-result error';
+    res.textContent = `⚠️ ${ok} uploaded, ${failed.length} failed: ${failed.join(', ')}`;
+  }
+
+  selectedFiles = []; renderMFileList();
+  await loadVisits();
+  if (currentState) { await loadStateVideos(currentState); renderVideosTab(currentState); renderPlaces(currentState); }
+  loadStats();
+
+  setTimeout(() => {
+    prog.classList.remove('show');
+    document.getElementById('m-upload-btn').disabled = false;
+    document.getElementById('m-upload-btn').textContent = 'Select files to upload';
+  }, 4000);
+}
+
+function uploadFile(file, state, city, place, category, note, onProgress) {
+  return new Promise((resolve, reject) => {
+    const fd = new FormData();
+    fd.append('pin', PIN);
+    fd.append('state', state); fd.append('city', city);
+    fd.append('place', place); fd.append('category', category);
+    fd.append('note', note); fd.append('file', file, file.name);
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/upload');
+    xhr.upload.addEventListener('progress', e => {
+      if (e.lengthComputable) onProgress(e.loaded/e.total*100);
+    });
+    xhr.onload = () => {
+      const d = JSON.parse(xhr.responseText);
+      if (d.ok) resolve(d); else reject(new Error(d.error));
+    };
+    xhr.onerror = () => reject(new Error('Network error'));
+    xhr.send(fd);
+  });
+}
+
+// ════════════════════════════════════════════════════════════
+//  TABS & MODALS
+// ════════════════════════════════════════════════════════════
+function switchExpTab(name) {
+  document.querySelectorAll('.exp-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+  ['places','videos','notes'].forEach(n => {
+    const el = document.getElementById(`tab-${n}`);
+    el.classList.toggle('active', n === name);
+  });
+}
+
+function openModal(id) { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+// Close modal on backdrop click
+document.addEventListener('click', e => {
+  if (e.target.classList.contains('modal-overlay')) {
+    e.target.classList.remove('open');
+  }
+});
+
+function toggleBrowse() {
+  // Future: open a browse modal
+  alert('Browse feature: Open your files at\n' + '{{ base_folder }}');
+}
+
+async function saveStateNotes() {
+  if (!currentState) return;
+  const notes = document.getElementById('state-notes').value;
+  // Save against a meta entry
+  await fetch('/api/notes?pin=' + PIN, {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ pin: PIN, state: currentState, city: '__meta__', place: '__notes__', notes })
+  });
+  alert('Notes saved!');
+}
+
+// ════════════════════════════════════════════════════════════
+//  MOBILE TABS
+// ════════════════════════════════════════════════════════════
+function showMobileTab(tab) {
+  document.querySelectorAll('.m-tab-btn').forEach((b,i) =>
+    b.classList.toggle('active', (i===0 && tab==='map') || (i===1 && tab==='explore'))
+  );
+  const mapPanel = document.getElementById('map-panel');
+  const expPanel = document.getElementById('explorer-panel');
+  if (tab === 'map') {
+    mapPanel.style.display = 'block'; expPanel.style.display = 'none';
+    setTimeout(() => map && map.invalidateSize(), 100);
+  } else {
+    mapPanel.style.display = 'none'; expPanel.style.display = 'flex';
+  }
+}
+
+// ════════════════════════════════════════════════════════════
+//  UTILS
+// ════════════════════════════════════════════════════════════
+function fileIcon(name) {
+  const ext = (name || '').split('.').pop().toLowerCase();
+  if (['mp4','mov','avi','mts','m2ts','mkv'].includes(ext)) return '🎬';
+  if (['jpg','jpeg','png','heic','webp'].includes(ext)) return '📸';
+  if (['dng','raw','cr2','arw','nef'].includes(ext)) return '📷';
+  return '📄';
+}
+
+function humanSize(b) {
+  if (b < 1024) return b + ' B';
+  if (b < 1024**2) return (b/1024).toFixed(1) + ' KB';
+  if (b < 1024**3) return (b/1024**2).toFixed(1) + ' MB';
+  return (b/1024**3).toFixed(2) + ' GB';
+}
+</script>
+</body>
+</html>
