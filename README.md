@@ -1,6 +1,6 @@
 # India Vlog Tracker v3.0
 
-## Start karo
+## To start
 Double-click: start-windows.bat
 
 ## Phone access
