@@ -3,26 +3,38 @@
 India Vlog Tracker v3.0
 Run: python server.py
 """
-import os, sys, json, socket, sqlite3
+import os, sys, json, socket, sqlite3, secrets, hmac, time, threading, webbrowser
 from pathlib import Path
 from functools import wraps
 
 try:
-    from flask import Flask, request, jsonify, render_template, g
-    from flask_cors import CORS
+    from flask import Flask, request, jsonify, render_template, g, session
 except ImportError:
-    print("\nRun: pip install flask flask-cors\n")
+    print("\nRun: pip install flask\n")
     sys.exit(1)
 
 BASE_FOLDER = str(Path.home() / "India Vlog")
-SERVER_PIN  = "1234"
 SERVER_PORT = 5001
-DB_PATH     = str(Path(__file__).parent / "data" / "tracker.db")
+_APP_DIR = Path(sys.executable).parent if getattr(sys, 'frozen', False) else Path(__file__).parent.resolve()
+_ASSETS = Path(getattr(sys, '_MEIPASS', _APP_DIR))
+DB_PATH = str(_APP_DIR / "data" / "tracker.db")
 
-_HERE = Path(__file__).parent.resolve()
-app   = Flask(__name__, template_folder=str(_HERE / "templates"))
-CORS(app)
+app = Flask(__name__, template_folder=str(_ASSETS / "templates"), static_folder=str(_ASSETS / "static"))
+_DATA = _APP_DIR / "data"
+_DATA.mkdir(exist_ok=True)
+def private_value(name, length):
+    path = _DATA / name
+    if not path.exists():
+        path.write_text(secrets.token_urlsafe(length), encoding='utf-8')
+        try: os.chmod(path, 0o600)
+        except OSError: pass
+    return path.read_text(encoding='utf-8').strip()
+
+SERVER_PIN = os.environ.get('VLOG_PIN') or private_value('login-code.txt', 18)
+app.secret_key = private_value('session-key.txt', 48)
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Strict')
 app.config['MAX_CONTENT_LENGTH'] = 15 * 1024**3
+_login_attempts = {}
 
 # ═══════════════════════════════════════════════════════════════
 #  ALL INDIA PLACES
@@ -444,8 +456,9 @@ def get_local_ip():
     except: return '127.0.0.1'
 
 def safe(s):
-    for c in '/\\:*?"<>|': s=s.replace(c,'_')
-    return s.strip()
+    s = ''.join('_' if c in '/\\:*?"<>|' or ord(c)<32 else c for c in str(s))
+    s = s.strip(' .')[:120]
+    return s if s not in ('', '.', '..') else 'Unknown'
 
 def human_size(b):
     for u in ['B','KB','MB','GB']:
@@ -462,8 +475,11 @@ def unique_path(folder,filename):
 def auth_required(f):
     @wraps(f)
     def decorated(*args,**kwargs):
-        pin=(request.args.get('pin') or (request.get_json(silent=True) or {}).get('pin') or request.form.get('pin',''))
-        if pin!=SERVER_PIN: return jsonify({'ok':False,'error':'Unauthorized'}),401
+        if not session.get('authenticated'): return jsonify({'ok':False,'error':'Unauthorized'}),401
+        if request.method != 'GET' and request.headers.get('Origin'):
+            from urllib.parse import urlsplit
+            if urlsplit(request.headers['Origin']).netloc != request.host:
+                return jsonify({'ok':False,'error':'Invalid origin'}),403
         return f(*args,**kwargs)
     return decorated
 
@@ -484,7 +500,16 @@ def ping(): return jsonify({'ok':True,'version':'3.0'})
 @app.route('/api/auth',methods=['POST'])
 def auth():
     d=request.get_json(silent=True) or {}
-    return jsonify({'ok':d.get('pin')==SERVER_PIN})
+    ip=request.remote_addr or ''
+    now=time.monotonic()
+    attempts=[t for t in _login_attempts.get(ip, []) if now-t<300]
+    if len(attempts)>=10: return jsonify({'ok':False,'error':'Too many attempts'}),429
+    if hmac.compare_digest(str(d.get('pin','')), SERVER_PIN):
+        _login_attempts.pop(ip,None)
+        session.clear(); session['authenticated']=True
+        return jsonify({'ok':True})
+    attempts.append(now); _login_attempts[ip]=attempts
+    return jsonify({'ok':False}),401
 
 @app.route('/api/stats')
 @auth_required
@@ -544,9 +569,14 @@ def upload():
     if not file.filename: return jsonify({'ok':False,'error':'Empty filename'}),400
     folder=Path(BASE_FOLDER)/safe(state)/safe(city)/safe(place)/safe(category)
     folder.mkdir(parents=True,exist_ok=True)
-    dest=unique_path(folder,file.filename)
-    try: file.save(str(dest))
-    except Exception as e: return jsonify({'ok':False,'error':str(e)}),500
+    dest=unique_path(folder,safe(Path(file.filename.replace('\\','/')).name))
+    partial=folder / ('.upload-' + secrets.token_hex(16) + '.part')
+    try:
+        file.save(str(partial))
+        os.replace(partial,dest)
+    except OSError:
+        partial.unlink(missing_ok=True)
+        return jsonify({'ok':False,'error':'Could not save file on laptop'}),500
     size=os.path.getsize(str(dest)); db=get_db()
     db.execute("INSERT INTO videos (state,city,place,category,filename,filepath,filesize,note) VALUES (?,?,?,?,?,?,?,?)",(state,city,place,category,dest.name,str(dest),human_size(size),note))
     db.execute("INSERT INTO visits (state,city,place,uploaded) VALUES (?,?,?,1) ON CONFLICT(state,city,place) DO UPDATE SET uploaded=1",(state,city,place))
@@ -588,20 +618,24 @@ def browse():
 #  MAIN
 # ═══════════════════════════════════════════════════════════════
 if __name__=='__main__':
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(errors='replace')
     init_db(); Path(BASE_FOLDER).mkdir(parents=True,exist_ok=True)
     ip=get_local_ip()
     total=sum(len(p) for sd in INDIA_PLACES.values() for p in sd['cities'].values())
     cities=sum(len(sd['cities']) for sd in INDIA_PLACES.values())
     print(f"""
-╔══════════════════════════════════════════════════════════╗
-║   🇮🇳  INDIA VLOG TRACKER  v3.0  — RUNNING              ║
-╠══════════════════════════════════════════════════════════╣
-║  📱  WiFi:       http://{ip:<38}║
-║  💻  Laptop:     http://localhost:{SERVER_PORT}                     ║
-║  🔑  PIN:        {SERVER_PIN:<44}║
-║  📁  Save:       {BASE_FOLDER:<44}║
-║  🗺️   States:{len(INDIA_PLACES):3}  Cities:{cities:4}  Places:{total:5}              ║
-║  ⛔  Ctrl+C to stop                                      ║
-╚══════════════════════════════════════════════════════════╝
+India Vlog Tracker v3 - running
+Laptop:     http://localhost:{SERVER_PORT}
+Home Wi-Fi: http://{ip}:{SERVER_PORT}
+VPN:        http://10.77.0.1:{SERVER_PORT} (after WireGuard setup)
+Login code: {SERVER_PIN}
+Save folder: {BASE_FOLDER}
+States: {len(INDIA_PLACES)}  Cities: {cities}  Places: {total}
+Press Ctrl+C to stop.
 """)
-    app.run(host='0.0.0.0',port=SERVER_PORT,debug=False,threaded=True)
+    if getattr(sys, 'frozen', False):
+        threading.Timer(1.5, lambda: webbrowser.open(f'http://localhost:{SERVER_PORT}')).start()
+    from waitress import serve
+    serve(app,host='0.0.0.0',port=SERVER_PORT,threads=8,
+          max_request_body_size=15*1024**3,channel_timeout=600)

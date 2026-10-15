@@ -8,7 +8,20 @@ venv/
 
 # Local data
 /data/*.db
+/data/login-code.txt
+/data/session-key.txt
+/dist/
+/build/
+/.buildtools/
+*.spec
+/android/signing/
+/android/build/
 
 # OS
 .DS_Store
 Thumbs.db
+
+*.jks
+*.keystore
+password.txt
+

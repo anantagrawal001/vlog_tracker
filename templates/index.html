@@ -5,9 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>🇮🇳 India Vlog Tracker</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,900;1,400&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/vendor/leaflet.css"/>
 <style>
 /* ═══════════════════════════════════════════════
    ROOT VARIABLES & RESET
@@ -25,8 +23,8 @@
   --partial-color: #F59E0B;
   --none-color: #252525;
   --radius: 14px; --radius-sm: 8px;
-  --font: 'DM Sans', sans-serif;
-  --serif: 'Playfair Display', serif;
+  --font: Arial, sans-serif;
+  --serif: Georgia, serif;
   --shadow: 0 4px 24px rgba(0,0,0,.6);
   --glow: 0 0 40px rgba(201,168,76,.08);
 }
@@ -503,9 +501,9 @@ input, select, textarea { font-family: var(--font); }
   <div class="auth-title">India Vlog Tracker</div>
   <div class="auth-sub">Your Journey · Your Story</div>
   <div class="auth-card">
-    <div class="auth-label">Enter PIN to continue</div>
-    <input id="auth-pin" class="auth-input" type="password" inputmode="numeric"
-           maxlength="8" placeholder="••••" autocomplete="off">
+    <div class="auth-label">Enter login code to continue</div>
+    <input id="auth-pin" class="auth-input" type="password"
+           placeholder="Login code" autocomplete="off">
     <button class="auth-btn" onclick="doLogin()">ENTER →</button>
     <div class="auth-err" id="auth-err"></div>
   </div>
@@ -722,7 +720,7 @@ input, select, textarea { font-family: var(--font); }
 </div>
 
 <!-- SCRIPTS -->
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/static/vendor/leaflet.js"></script>
 <script>
 // ════════════════════════════════════════════════════════════
 //  DATA (injected from Flask)
@@ -733,7 +731,7 @@ const CATEGORIES = {{ categories|safe }};
 // ════════════════════════════════════════════════════════════
 //  STATE
 // ════════════════════════════════════════════════════════════
-let PIN = '';
+
 let visitData    = {};   // { "state|city|place": {visited,vlogged,uploaded,notes} }
 let videoData    = {};   // { "state|city|place": [...] }
 let currentState = null;
@@ -769,14 +767,13 @@ async function doLogin() {
     });
     const d = await r.json();
     if (d.ok) {
-      PIN = pin;
       const overlay = document.getElementById('auth-overlay');
       overlay.classList.add('fade-out');
       setTimeout(() => { overlay.style.display='none'; }, 400);
       document.getElementById('app').style.display = 'flex';
       initApp();
     } else {
-      setAuthErr('Wrong PIN. Try again.');
+      setAuthErr('Wrong login code. Try again.');
       document.getElementById('auth-pin').value = '';
     }
   } catch(e) {
@@ -806,13 +803,8 @@ function initMap() {
     attributionControl: false,
   });
 
-  // Dark tile layer
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', {
-    maxZoom: 19,
-  }).addTo(map);
-
   // Load India GeoJSON
-  fetch('https://raw.githubusercontent.com/geohacker/india/master/state/india_state.geojson')
+  fetch('/static/vendor/india_state.geojson')
     .then(r => r.json())
     .then(data => {
       indiaGeoLayer = L.geoJSON(data, {
@@ -823,7 +815,7 @@ function initMap() {
     })
     .catch(() => {
       // Fallback: just show message
-      console.warn('Could not load India GeoJSON — need internet connection');
+      console.warn('Could not load local India GeoJSON');
     });
 }
 
@@ -919,7 +911,7 @@ function selectStateOnMap(name) {
 // ════════════════════════════════════════════════════════════
 async function loadVisits() {
   try {
-    const r = await fetch('/api/visits?pin=' + PIN);
+    const r = await fetch('/api/visits');
     const d = await r.json();
     visitData = {};
     for (const v of d.visits) {
@@ -932,7 +924,7 @@ async function loadVisits() {
 
 async function loadStats() {
   try {
-    const r = await fetch('/api/stats?pin=' + PIN);
+    const r = await fetch('/api/stats');
     const d = await r.json();
     document.getElementById('hs-states').textContent = `${d.visited_states}/${d.total_states}`;
     document.getElementById('hs-places').textContent = `${d.visited_places}/${d.total_places}`;
@@ -1043,9 +1035,9 @@ function renderPlaces(stateName) {
 }
 
 async function quickToggleVisit(state, city, place, value) {
-  await fetch('/api/visit?pin=' + PIN, {
+  await fetch('/api/visit', {
     method: 'POST', headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({ pin: PIN, state, city, place, field: 'visited', value })
+    body: JSON.stringify({ state, city, place, field: 'visited', value })
   });
   await loadVisits();
   renderPlaces(state);
@@ -1058,7 +1050,7 @@ async function quickToggleVisit(state, city, place, value) {
 
 async function loadStateVideos(stateName) {
   try {
-    const r = await fetch(`/api/videos?pin=${PIN}&state=${encodeURIComponent(stateName)}`);
+    const r = await fetch(`/api/videos?state=${encodeURIComponent(stateName)}`);
     const d = await r.json();
     videoData = {};
     for (const v of d.videos) {
@@ -1141,9 +1133,9 @@ async function togglePlaceStatus(field) {
 
   setStatusToggle(`pm-${field}`, newVal);
 
-  await fetch('/api/visit?pin=' + PIN, {
+  await fetch('/api/visit', {
     method: 'POST', headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({ pin: PIN, state, city, place, field, value: newVal })
+    body: JSON.stringify({ state, city, place, field, value: newVal })
   });
   await loadVisits();
   if (currentState) renderPlaces(currentState);
@@ -1154,9 +1146,9 @@ async function savePlaceNotes() {
   if (!currentPlaceContext) return;
   const { state, city, place } = currentPlaceContext;
   const notes = document.getElementById('pm-notes').value;
-  await fetch('/api/visit?pin=' + PIN, {
+  await fetch('/api/visit', {
     method: 'POST', headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({ pin: PIN, state, city, place, field: 'notes', notes })
+    body: JSON.stringify({ state, city, place, field: 'notes', notes })
   });
   await loadVisits();
 }
@@ -1434,7 +1426,6 @@ async function doUpload() {
 function uploadFile(file, state, city, place, category, note, onProgress) {
   return new Promise((resolve, reject) => {
     const fd = new FormData();
-    fd.append('pin', PIN);
     fd.append('state', state); fd.append('city', city);
     fd.append('place', place); fd.append('category', category);
     fd.append('note', note); fd.append('file', file, file.name);
@@ -1482,9 +1473,9 @@ async function saveStateNotes() {
   if (!currentState) return;
   const notes = document.getElementById('state-notes').value;
   // Save against a meta entry
-  await fetch('/api/notes?pin=' + PIN, {
+  await fetch('/api/notes', {
     method: 'POST', headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({ pin: PIN, state: currentState, city: '__meta__', place: '__notes__', notes })
+    body: JSON.stringify({ state: currentState, city: '__meta__', place: '__notes__', notes })
   });
   alert('Notes saved!');
 }

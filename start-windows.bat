@@ -3,6 +3,10 @@ setlocal
 set "D=%~dp0"
 for %%I in ("%D%.") do set "D=%%~fI"
 cd /d "%D%"
+if exist "%D%\dist\IndiaVlogTracker.exe" (
+    start "India Vlog Tracker" "%D%\dist\IndiaVlogTracker.exe"
+    exit /b 0
+)
 title India Vlog Tracker v3
 color 0A
 
@@ -33,10 +37,10 @@ if not exist "%D%\server.py" (
 )
 
 :: Install Flask if needed
-"%PYTHON%" -c "import flask" >nul 2>&1
+"%PYTHON%" -c "import flask, waitress" >nul 2>&1
 if errorlevel 1 (
-    echo  Installing Flask (one time only)...
-    "%PYTHON%" -m pip install flask flask-cors --quiet
+    echo  Installing server packages (one time only)...
+    "%PYTHON%" -m pip install flask waitress --quiet
 )
 
 :: Get local IP
@@ -55,9 +59,6 @@ timeout /t 4 /nobreak >nul
 :: Open browser on laptop
 start http://localhost:5001
 
-:: Start tunnel
-start "VlogTunnel" cmd /k "echo. && echo  ============================== && echo   PHONE URL coming below: && echo  ============================== && echo. && ssh -o StrictHostKeyChecking=no -o ServerAliveInterval=30 -R 80:localhost:5001 nokey@localhost.run && echo. && echo  Tunnel closed. Close window."
-
 cls
 echo.
 echo  ========================================
@@ -68,12 +69,11 @@ echo   LAPTOP (open now): http://localhost:5001
 echo.
 echo   SAME WIFI PHONE  : http://%LIP%:5001
 echo.
-echo   ANY NETWORK PHONE: See VlogTunnel window
-echo     - Copy the https://xxxx.localhost.run
-echo       OR https://xxxx.lhrtunnel.link URL
-echo     - Open that on your phone browser
+echo   AWAY FROM HOME  : Connect your direct WireGuard VPN,
+echo                     then open http://10.77.0.1:5001
+echo                     See README.md for one-time setup.
 echo.
-echo   PIN: 1234
+echo   Login code is shown in the VlogServer window.
 echo.
 echo  ========================================
 echo.
